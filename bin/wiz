@@ -15,8 +15,9 @@ DAFILE="$DIR/da"
 MODOFILE="$DIR/modo"
 SESSIONI="$DIR/sessioni"
 CLAUDE_PID="$DIR/claude"
+AGENTI="$DIR/agenti"
 SUDOERS=/etc/sudoers.d/wiz
-mkdir -p "$DIR" "$SESSIONI" "$CLAUDE_PID"
+mkdir -p "$DIR" "$SESSIONI" "$CLAUDE_PID" "$AGENTI"
 
 R=$'\e[0m'; B=$'\e[1m'; DIM=$'\e[2m'
 BLU=$'\e[1;37;44m'; VER=$'\e[1;30;42m'; GIA=$'\e[1;30;43m'; ROS=$'\e[1;37;41m'; MAG=$'\e[1;37;45m'
@@ -78,8 +79,19 @@ shell_in_background() {
   echo "$n"
 }
 
+# Conta i subagenti al lavoro, anche quelli in background a turno chiuso.
+# Un file per agente (<sessione>.<agente>) col processo di Claude: se Claude non c'è più, il file sparisce.
+agenti_al_lavoro() {
+  local f n=0
+  for f in "$AGENTI"/*; do
+    [ -f "$f" ] || continue
+    if ps -p "$(cat "$f")" >/dev/null 2>&1; then n=$((n + 1)); else rm -f "$f"; fi
+  done
+  echo "$n"
+}
+
 sveglio_serve() {
-  [ "$(sessioni_al_lavoro)" -gt 0 ] || [ "$(shell_in_background)" -gt 0 ]
+  [ "$(sessioni_al_lavoro)" -gt 0 ] || [ "$(shell_in_background)" -gt 0 ] || [ "$(agenti_al_lavoro)" -gt 0 ]
 }
 
 applica_speedball() {
@@ -103,7 +115,7 @@ avvia_guardia() {
 }
 
 esci_da_speedball() {
-  rm -f "$MODOFILE" "$SESSIONI"/* "$CLAUDE_PID"/*
+  rm -f "$MODOFILE" "$SESSIONI"/* "$CLAUDE_PID"/* "$AGENTI"/*
 }
 
 stato() {
@@ -139,9 +151,11 @@ mostra() {
   case "$s" in
     speedball)
       colore=$MAG; titolo="SPEEDBALL"
-      local n b; n=$(sessioni_al_lavoro); b=$(shell_in_background)
+      local n b a; n=$(sessioni_al_lavoro); b=$(shell_in_background); a=$(agenti_al_lavoro)
       if [ "$n" = 1 ]; then riga="Claude lavora: non dorme, neanche col coperchio chiuso."
       elif [ "$n" -gt 1 ]; then riga="Claude lavora in $n sessioni: non dorme, neanche col coperchio chiuso."
+      elif [ "$a" = 1 ]; then riga="Claude ha un agente al lavoro: non dorme, neanche col coperchio chiuso."
+      elif [ "$a" -gt 1 ]; then riga="Claude ha $a agenti al lavoro: non dorme, neanche col coperchio chiuso."
       elif [ "$b" -gt 0 ]; then riga="Claude ha $b shell in background: non dorme, neanche col coperchio chiuso."
       else riga="Tocca a te: sonno normale. Quando Claude riparte, resta sveglio."; fi ;;
     bender) colore=$ROS; titolo="BENDER"; riga="Non dorme mai, neanche col coperchio chiuso." ;;
@@ -188,7 +202,7 @@ case "${1:-}" in
     if ! speedball_attivo; then echo speedball > "$MODOFILE"; date +%s > "$DAFILE"; fi
     applica_speedball
     mostra ;;
-  _lavora|_tocca|_fine)
+  _lavora|_tocca|_fine|_agente|_agente_fine)
     # Chiamati dal mod di Claude Code: $2 è la sessione, $PPID è il processo di Claude.
     speedball_attivo || exit 0
     [ -n "$2" ] || exit 0
@@ -202,7 +216,14 @@ case "${1:-}" in
         [ -f "$SESSIONI/$2" ] || exit 0
         rm -f "$SESSIONI/$2" ;;
       _fine)
-        rm -f "$SESSIONI/$2" "$CLAUDE_PID/$2" ;;
+        rm -f "$SESSIONI/$2" "$CLAUDE_PID/$2" "$AGENTI/$2".* ;;
+      _agente)
+        # $3 è l'agente: parte un subagente, il Mac resta sveglio finché non finisce.
+        [ -n "$3" ] || exit 0
+        echo "$PPID" > "$AGENTI/$2.$3" ;;
+      _agente_fine)
+        [ -n "$3" ] || exit 0
+        rm -f "$AGENTI/$2.$3" ;;
     esac
     applica_speedball ;;
   _guardia)

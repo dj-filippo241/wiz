@@ -45,6 +45,9 @@ interrompi, quando ti chiede un permesso o una risposta, e quando la sessione si
 Il Mac resta sveglio anche quando Claude ha finito il turno ma ha una shell in background (una
 simulazione, un server): finisce la shell, torna il sonno normale.
 
+Lo stesso vale per i subagenti in background: il mod avvisa `wiz` quando un subagente parte e
+quando finisce. Se il turno è chiuso ma un agente lavora ancora, il Mac resta sveglio.
+
 Finché almeno una sessione lavora, il sonno è disattivato. Quando tutte si fermano, il sonno torna
 normale e, se il coperchio è chiuso, il Mac dorme subito. Una guardia controlla ogni 30 secondi
 che le sessioni al lavoro esistano ancora: un Claude chiuso male non tiene sveglio il Mac.
