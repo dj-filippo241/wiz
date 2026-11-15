@@ -152,11 +152,17 @@ mostra() {
     speedball)
       colore=$MAG; titolo="SPEEDBALL"
       local n b a; n=$(sessioni_al_lavoro); b=$(shell_in_background); a=$(agenti_al_lavoro)
-      if [ "$n" = 1 ]; then riga="Claude lavora: non dorme, neanche col coperchio chiuso."
-      elif [ "$n" -gt 1 ]; then riga="Claude lavora in $n sessioni: non dorme, neanche col coperchio chiuso."
-      elif [ "$a" = 1 ]; then riga="Claude ha un agente al lavoro: non dorme, neanche col coperchio chiuso."
-      elif [ "$a" -gt 1 ]; then riga="Claude ha $a agenti al lavoro: non dorme, neanche col coperchio chiuso."
-      elif [ "$b" -gt 0 ]; then riga="Claude ha $b shell in background: non dorme, neanche col coperchio chiuso."
+      # Una voce per cosa tiene sveglio il Mac: una sessione al lavoro non nasconde le shell (15/11).
+      local voci=()
+      if [ "$n" = 1 ]; then voci+=("lavora"); elif [ "$n" -gt 1 ]; then voci+=("lavora in $n sessioni"); fi
+      if [ "$a" = 1 ]; then voci+=("ha un agente al lavoro"); elif [ "$a" -gt 1 ]; then voci+=("ha $a agenti al lavoro"); fi
+      if [ "$b" = 1 ]; then voci+=("ha una shell in background"); elif [ "$b" -gt 1 ]; then voci+=("ha $b shell in background"); fi
+      if [ "${#voci[@]}" -gt 0 ]; then
+        local frase="${voci[0]}" i
+        for (( i = 1; i < ${#voci[@]}; i++ )); do
+          if [ "$i" = $(( ${#voci[@]} - 1 )) ]; then frase+=" e ${voci[$i]}"; else frase+=", ${voci[$i]}"; fi
+        done
+        riga="Claude $frase: non dorme, neanche col coperchio chiuso."
       else riga="Tocca a te: sonno normale. Quando Claude riparte, resta sveglio."; fi ;;
     bender) colore=$ROS; titolo="BENDER"; riga="Non dorme mai, neanche col coperchio chiuso." ;;
     high)   colore=$GIA; titolo="HIGH";   riga="Non dorme finché il coperchio è aperto." ;;
