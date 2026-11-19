@@ -51,3 +51,13 @@ quando finisce. Se il turno è chiuso ma un agente lavora ancora, il Mac resta s
 Finché almeno una sessione lavora, il sonno è disattivato. Quando tutte si fermano, il sonno torna
 normale e, se il coperchio è chiuso, il Mac dorme subito. Una guardia controlla ogni 30 secondi
 che le sessioni al lavoro esistano ancora: un Claude chiuso male non tiene sveglio il Mac.
+
+## Il pannello delle shell
+
+Il mod mostra accanto alla chat le shell che Claude tiene in background: una simulazione, un
+server, uno scaricamento. Per ognuna mostra cosa fa, da quanto tempo gira e l'ultima riga che ha stampato.
+Se la shell stampa un progresso («giro 3/10», «4 di 12», «42%»), compare una barra.
+
+Il pannello si apre da solo alla prima shell, se il terminale è largo almeno 144 colonne.
+Altrimenti scrivi `/shell`. Le shell finite restano attenuate: ✓ finita, ✗ fallita, ■ fermata.
+Restano al massimo le ultime quattro.

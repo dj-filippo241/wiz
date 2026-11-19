@@ -1,5 +1,6 @@
 {
   "name": "wiz",
-  "version": "0.2.2",
-  "description": "Dice a wiz quando Claude lavora e quando tocca a te: in speedball il Mac resta sveglio a coperchio chiuso solo durante il lavoro di Claude"
+  "version": "0.3.0",
+  "description": "Dice a wiz quando Claude lavora e quando tocca a te (speedball), e mostra accanto alla chat le shell in background con l'ultima riga e il progresso",
+  "types": "./types/index.d.ts"
 }
