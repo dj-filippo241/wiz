@@ -11,6 +11,7 @@ Il nome viene da Mona Lisa Overdrive di William Gibson: la wiz è lo stimolante 
 | `wiz high` | non dorme finché il coperchio è aperto |
 | `wiz bender` | non dorme neanche col coperchio chiuso |
 | `wiz speedball` | come bender mentre Claude Code lavora; quando tocca a te, sonno normale |
+| `wiz tieni <nome>` | dentro uno script lungo: non dorme finché lo script gira |
 
 Attenzione: `bender` resta attivo anche dopo un riavvio. Chiuso nello zaino, il Mac scalda.
 
@@ -51,6 +52,20 @@ quando finisce. Se il turno è chiuso ma un agente lavora ancora, il Mac resta s
 Finché almeno una sessione lavora, il sonno è disattivato. Quando tutte si fermano, il sonno torna
 normale e, se il coperchio è chiuso, il Mac dorme subito. Una guardia controlla ogni 30 secondi
 che le sessioni al lavoro esistano ancora: un Claude chiuso male non tiene sveglio il Mac.
+
+## I lavori lunghi: wiz tieni
+
+Uno script lungo (una ricerca, uno scaricamento) scrive all'inizio una riga:
+
+```
+[ -x ~/.local/bin/wiz ] && ~/.local/bin/wiz tieni ricerca
+```
+
+Finché lo script gira, il Mac non dorme col coperchio aperto, in ogni stato. Col coperchio
+chiuso dorme, salvo in `bender` e in `speedball`: lì il lavoro conta come una shell di Claude.
+Finito lo script, torna il sonno di prima. `wiz` mostra i lavori in corso.
+
+Per un processo già partito: `wiz tieni <nome> <pid>`.
 
 ## Il pannello delle shell
 

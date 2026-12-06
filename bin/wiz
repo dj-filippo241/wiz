@@ -8,6 +8,8 @@
 #   wiz high     resta sveglio finché il coperchio è aperto
 #   wiz bender   resta sveglio anche col coperchio chiuso (chiede la password)
 #   wiz speedball  come bender mentre Claude Code lavora; quando tocca a te, sonno normale
+#   wiz tieni <nome>  dentro uno script lungo: sveglio finché lo script gira (coperchio aperto;
+#                     anche chiuso in speedball)
 
 DIR="$HOME/.local/state/wiz"
 PIDFILE="$DIR/caffeinate.pid"
@@ -16,8 +18,9 @@ MODOFILE="$DIR/modo"
 SESSIONI="$DIR/sessioni"
 CLAUDE_PID="$DIR/claude"
 AGENTI="$DIR/agenti"
+LAVORI="$DIR/lavori"
 SUDOERS=/etc/sudoers.d/wiz
-mkdir -p "$DIR" "$SESSIONI" "$CLAUDE_PID" "$AGENTI"
+mkdir -p "$DIR" "$SESSIONI" "$CLAUDE_PID" "$AGENTI" "$LAVORI"
 
 R=$'\e[0m'; B=$'\e[1m'; DIM=$'\e[2m'
 BLU=$'\e[1;37;44m'; VER=$'\e[1;30;42m'; GIA=$'\e[1;30;43m'; ROS=$'\e[1;37;41m'; MAG=$'\e[1;37;45m'
@@ -90,8 +93,35 @@ agenti_al_lavoro() {
   echo "$n"
 }
 
+# I lavori lunghi fuori da Claude (wiz tieni): un file <nome>.<pid> con "pid caffeinate".
+# Stampa i nomi dei lavori vivi, uno per riga; toglie quelli il cui processo non c'è più.
+lavori_vivi() {
+  local f p
+  for f in "$LAVORI"/*; do
+    [ -f "$f" ] || continue
+    read -r p _ < "$f"
+    if [ -n "$p" ] && ps -p "$p" >/dev/null 2>&1; then basename "${f%.*}"; else rm -f "$f"; fi
+  done
+}
+
+# Da quanto gira il lavoro più vecchio, in minuti.
+lavori_minuti() {
+  local f m min=""
+  for f in "$LAVORI"/*; do
+    [ -f "$f" ] || continue
+    m=$(stat -f %m "$f"); { [ -z "$min" ] || [ "$m" -lt "$min" ]; } && min=$m
+  done
+  [ -n "$min" ] && echo $(( ($(date +%s) - min) / 60 ))
+}
+
+# I lavori in una frase: "ricerca" oppure "ricerca e dopo_cerca".
+lavori_frase() {
+  lavori_vivi | sort -u | paste -sd ',' - | sed -E 's/,([^,]*)$/ e \1/; s/,/, /g'
+}
+
 sveglio_serve() {
-  [ "$(sessioni_al_lavoro)" -gt 0 ] || [ "$(shell_in_background)" -gt 0 ] || [ "$(agenti_al_lavoro)" -gt 0 ]
+  [ "$(sessioni_al_lavoro)" -gt 0 ] || [ "$(shell_in_background)" -gt 0 ] || [ "$(agenti_al_lavoro)" -gt 0 ] \
+    || [ -n "$(lavori_vivi)" ]
 }
 
 applica_speedball() {
@@ -157,12 +187,15 @@ mostra() {
       if [ "$n" = 1 ]; then voci+=("lavora"); elif [ "$n" -gt 1 ]; then voci+=("lavora in $n sessioni"); fi
       if [ "$a" = 1 ]; then voci+=("ha un agente al lavoro"); elif [ "$a" -gt 1 ]; then voci+=("ha $a agenti al lavoro"); fi
       if [ "$b" = 1 ]; then voci+=("ha una shell in background"); elif [ "$b" -gt 1 ]; then voci+=("ha $b shell in background"); fi
+      local lf; lf=$(lavori_frase)
+      [ -n "$lf" ] && voci+=("gira $lf")
       if [ "${#voci[@]}" -gt 0 ]; then
         local frase="${voci[0]}" i
         for (( i = 1; i < ${#voci[@]}; i++ )); do
           if [ "$i" = $(( ${#voci[@]} - 1 )) ]; then frase+=" e ${voci[$i]}"; else frase+=", ${voci[$i]}"; fi
         done
-        riga="Claude $frase: non dorme, neanche col coperchio chiuso."
+        if [ "$n" = 0 ] && [ "$a" = 0 ] && [ "$b" = 0 ]; then riga="Gira $lf: non dorme, neanche col coperchio chiuso."
+        else riga="Claude $frase: non dorme, neanche col coperchio chiuso."; fi
       else riga="Tocca a te: sonno normale. Quando Claude riparte, resta sveglio."; fi ;;
     bender) colore=$ROS; titolo="BENDER"; riga="Non dorme mai, neanche col coperchio chiuso." ;;
     high)   colore=$GIA; titolo="HIGH";   riga="Non dorme finché il coperchio è aperto." ;;
@@ -175,6 +208,10 @@ mostra() {
   echo
   echo "  ${B}${riga}${R}"
   [ "$s" != sober ] && d=$(durata) && [ -n "$d" ] && echo "  ${DIM}Attivo ${d}.${R}"
+  if [ "$s" = sober ] || [ "$s" = high ]; then
+    local lf; lf=$(lavori_frase)
+    [ -n "$lf" ] && echo "  ${B}Gira $lf${R} (da $(lavori_minuti) min): sveglio col coperchio aperto, chiuso dorme."
+  fi
   local batt; batt=$(pmset -g batt | grep -Eo '[0-9]+%' | head -1)
   local fonte; fonte=$(pmset -g batt | grep -q "AC Power" && echo "alimentatore" || echo "batteria")
   echo "  ${DIM}Batteria ${batt}, su ${fonte}.${R}"
@@ -183,11 +220,14 @@ mostra() {
     [ "$fonte" = batteria ] && echo "  ${B}Attenzione:${R} sei a batteria, e il Mac non dorme neanche quando si scarica."
   fi
   if [ "$s" = sober ]; then
-    local altri
+    local altri miei
+    # I caffeinate di wiz tieni sono già nella riga dei lavori.
+    miei=" $(cat "$LAVORI"/* 2>/dev/null | awk '{print $2}' | paste -sd ' ' -) "
     # Un caffeinate lanciato da un'altra app prende il nome di quell'app (per esempio claude).
     altri=$(pmset -g assertions | grep -E 'PreventUserIdleSystemSleep|PreventSystemSleep' \
       | grep -E '^ *pid' | grep -v powerd | sed -E 's/^ *pid ([0-9]+)\(([^)]+)\).*/\1 \2/' \
       | while read -r p nome; do
+          [[ "$miei" == *" $p "* ]] && continue
           if [ "$nome" = caffeinate ]; then
             ps -p "$(ps -o ppid= -p "$p")" -o comm= 2>/dev/null | xargs basename
           else echo "$nome"; fi
@@ -232,6 +272,21 @@ case "${1:-}" in
         rm -f "$AGENTI/$2.$3" ;;
     esac
     applica_speedball ;;
+  tieni)
+    # wiz tieni <nome> [pid]: chiamato da uno script lungo. Senza pid vale lo script che chiama ($PPID).
+    # caffeinate -i -w ferma il sonno da inattività finché il processo vive: col coperchio chiuso il Mac
+    # dorme lo stesso. In speedball il lavoro conta come una shell di Claude: sveglio anche chiuso.
+    nome=${2:-}; pid=${3:-$PPID}
+    case "$nome" in ""|*[!A-Za-z0-9_-]*) echo "Uso: wiz tieni <nome> [pid] (nome con lettere, cifre, - e _)"; exit 1 ;; esac
+    case "$pid" in ""|*[!0-9]*) echo "Il pid deve essere un numero."; exit 1 ;; esac
+    ps -p "$pid" >/dev/null 2>&1 || { echo "Il processo $pid non c'è."; exit 1; }
+    f="$LAVORI/$nome.$pid"
+    if [ ! -f "$f" ]; then
+      nohup caffeinate -i -w "$pid" </dev/null >/dev/null 2>&1 &
+      echo "$pid $!" > "$f"; disown
+    fi
+    speedball_attivo && applica_speedball
+    exit 0 ;;
   _guardia)
     while speedball_attivo && sveglio_serve; do sleep 30; done
     rm -f "$GUARDIA"
@@ -260,7 +315,7 @@ case "${1:-}" in
     echo "  ${BLU}  SLEEP  ${R}  Buonanotte. Al risveglio sei in SOBER."
     sleep 1; pmset sleepnow >/dev/null ;;
   -h|--help|aiuto|help)
-    sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//' ;;
+    sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' ;;
   *)
     echo "Stato sconosciuto: $1. Scegli tra sleep, sober, high, bender, speedball."; exit 1 ;;
 esac
