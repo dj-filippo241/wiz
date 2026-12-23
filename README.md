@@ -20,10 +20,11 @@ Attenzione: `bender` resta attivo anche dopo un riavvio. Chiuso nello zaino, il 
 1. Copia il comando:
 
    ```
-   mkdir -p ~/.local/bin && cp bin/wiz ~/.local/bin/wiz && chmod +x ~/.local/bin/wiz
+   mkdir -p ~/.local/bin && install -m 755 bin/wiz ~/.local/bin/wiz.nuovo && mv ~/.local/bin/wiz.nuovo ~/.local/bin/wiz
    ```
 
-   `~/.local/bin` deve stare nel `PATH`.
+   `~/.local/bin` deve stare nel `PATH`. Il passaggio da `wiz.nuovo` serve se la guardia di speedball
+   gira già: bash legge lo script mentre lo esegue, e un `cp` diretto glielo cambia sotto.
 
 2. Per `speedball` installa il mod di Claude Code. Al prompt di una sessione:
 
@@ -36,6 +37,18 @@ Attenzione: `bender` resta attivo anche dopo un riavvio. Chiuso nello zaino, il 
 Alla prima `wiz speedball` macOS chiede la password una volta. Crea `/etc/sudoers.d/wiz`, che
 permette senza password solo `pmset -a disablesleep 0` e `pmset -a disablesleep 1`.
 Per toglierlo: `sudo rm /etc/sudoers.d/wiz`.
+
+3. Il controllo dopo un riavvio. macOS conserva il blocco del sonno anche dopo un riavvio, ma la
+   guardia di speedball no. Un LaunchAgent (un comando che macOS lancia da solo quando entri nel tuo
+   account) lancia `wiz _avvio`, che rimette a posto il sonno. Non addormenta mai il Mac.
+
+   ```
+   cp launchd/home.neuromancer.wiz.plist ~/Library/LaunchAgents/
+   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/home.neuromancer.wiz.plist
+   ```
+
+   Per toglierlo: `launchctl bootout gui/$(id -u)/home.neuromancer.wiz`, poi sposta il file nel Cestino.
+   Fra il riavvio e il tuo accesso il controllo non gira ancora. In `bender` non cambia niente.
 
 ## Come funziona speedball
 
@@ -52,6 +65,10 @@ quando finisce. Se il turno è chiuso ma un agente lavora ancora, il Mac resta s
 Finché almeno una sessione lavora, il sonno è disattivato. Quando tutte si fermano, il sonno torna
 normale e, se il coperchio è chiuso, il Mac dorme subito. Una guardia controlla ogni 30 secondi
 che le sessioni al lavoro esistano ancora: un Claude chiuso male non tiene sveglio il Mac.
+
+Quando accendi `speedball`, wiz non conosce ancora le sessioni già al lavoro. Per 5 minuti il Mac
+resta sveglio lo stesso, anche chiuso, finché le sessioni si presentano. I comandi di Claude già in
+corso si contano subito.
 
 ## I lavori lunghi: wiz tieni
 
@@ -76,3 +93,7 @@ Se la shell stampa un progresso («giro 3/10», «4 di 12», «42%»), compare u
 Il pannello si apre da solo alla prima shell, se il terminale è largo almeno 144 colonne.
 Altrimenti scrivi `/shell`. Le shell finite restano attenuate: ✓ finita, ✗ fallita, ■ fermata.
 Restano al massimo le ultime quattro.
+
+## Prove
+
+`test/prova-*.sh` usano una HOME finta e `pmset`, `sudo` finti: il Mac vero non cambia stato.
