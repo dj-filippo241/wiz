@@ -86,7 +86,7 @@ const taglia = (testo: string, max: number): string =>
   testo.length <= max ? testo : testo.slice(0, Math.max(1, max - 1)) + '…'
 
 export const register: Register = on => {
-  // Claude lavora: all'inizio del turno e a ogni passo, così riparte anche dopo un permesso.
+  // Claude lavora: all'inizio del turno e a ogni passo.
   on('turn.start', async ($, e, next) => {
     if (e.agentId === undefined) {
       await $.process.run(['/bin/sh', '-c', WIZ, 'wiz', '_lavora', await $.session.id()], { timeoutMs: 10000 })
@@ -101,6 +101,18 @@ export const register: Register = on => {
         .catch(err => $.ui.log(`wiz: _lavora non riuscito: ${String(err)}`))
     }
     return yield* next(e)
+  })
+
+  // Un comando parte: dopo un permesso il passo nuovo arriva solo a comando finito, e fino ad allora
+  // il Mac chiuso dormirebbe. tool.run scatta dopo il tuo sì; tool.call scatta prima della domanda,
+  // quindi la notifica del permesso cancellerebbe il segnale. Solo Bash: un hook su ogni strumento
+  // toglie a WebFetch e WebSearch il passaggio in background.
+  on('tool.run', { tool: 'Bash' }, async ($, e, next) => {
+    if (e.agentId === undefined) {
+      await $.process.run(['/bin/sh', '-c', WIZ, 'wiz', '_lavora', await $.session.id()], { timeoutMs: 10000 })
+        .catch(err => $.ui.log(`wiz: _lavora non riuscito: ${String(err)}`))
+    }
+    return next(e)
   })
 
   // Tocca alla persona: fine del turno (anche interrotto), una domanda o un permesso, la chiusura.

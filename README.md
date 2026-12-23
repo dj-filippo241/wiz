@@ -53,7 +53,8 @@ Per toglierlo: `sudo rm /etc/sudoers.d/wiz`.
 ## Come funziona speedball
 
 Il mod avvisa `wiz` quando Claude lavora e quando si ferma (solo la sessione principale, non i
-subagenti). Claude lavora all'inizio del turno e a ogni passo. Si ferma a fine turno, quando lo
+subagenti). Claude lavora all'inizio del turno, a ogni passo e quando parte un
+comando, anche dopo un tuo permesso. Si ferma a fine turno, quando lo
 interrompi, quando ti chiede un permesso o una risposta, e quando la sessione si chiude.
 
 Il Mac resta sveglio anche quando Claude ha finito il turno ma ha una shell in background (una
@@ -65,6 +66,9 @@ quando finisce. Se il turno è chiuso ma un agente lavora ancora, il Mac resta s
 Finché almeno una sessione lavora, il sonno è disattivato. Quando tutte si fermano, il sonno torna
 normale e, se il coperchio è chiuso, il Mac dorme subito. Una guardia controlla ogni 30 secondi
 che le sessioni al lavoro esistano ancora: un Claude chiuso male non tiene sveglio il Mac.
+
+Se il permesso di sistema smette di funzionare, `wiz` scrive «NON è protetto»: chiuso, il Mac dorme.
+Rilancia `wiz speedball` per ridare il permesso.
 
 Quando accendi `speedball`, wiz non conosce ancora le sessioni già al lavoro. Per 5 minuti il Mac
 resta sveglio lo stesso, anche chiuso, finché le sessioni si presentano. I comandi di Claude già in
@@ -97,3 +101,4 @@ Restano al massimo le ultime quattro.
 ## Prove
 
 `test/prova-*.sh` usano una HOME finta e `pmset`, `sudo` finti: il Mac vero non cambia stato.
+`test/prova-mod.sh` prova i segnali del mod con `bun` e un motore finto.

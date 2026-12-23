@@ -1,6 +1,6 @@
 {
   "name": "wiz",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Dice a wiz quando Claude lavora e quando tocca a te (speedball), e mostra accanto alla chat le shell in background con l'ultima riga e il progresso",
   "types": "./types/index.d.ts"
 }
