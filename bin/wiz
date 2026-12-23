@@ -46,15 +46,21 @@ permesso_pmset() {
   sudo -n /usr/bin/pmset -a disablesleep "$1" 2>/dev/null
 }
 
+# Prova vera: riscrive il valore che c'è già. -k ignora una password data da poco, che dopo qualche minuto scade.
+permesso_funziona() {
+  local ora=0; bender_attivo && ora=1
+  sudo -n -k /usr/bin/pmset -a disablesleep "$ora" >/dev/null 2>&1
+}
+
 installa_permesso() {
-  [ -f "$SUDOERS" ] && return 0
+  permesso_funziona && return 0
   local tmp; tmp=$(mktemp)
   printf '%s ALL=(root) NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1\n' "$(id -un)" > "$tmp"
   /usr/sbin/visudo -cf "$tmp" >/dev/null || { rm -f "$tmp"; echo "Non riesco a preparare il permesso."; return 1; }
   echo "${DIM}Una volta sola: macOS ti chiede la password per dare a wiz il permesso di cambiare il sonno.${R}"
   osascript -e "do shell script \"install -m 0440 -o root -g wheel '$tmp' '$SUDOERS'\" with prompt \"wiz vuole cambiare da solo il sonno del Mac (solo quello).\" with administrator privileges" >/dev/null 2>&1
   rm -f "$tmp"
-  [ -f "$SUDOERS" ] || { echo "Permesso non dato: speedball non parte."; return 1; }
+  permesso_funziona || { echo "Il permesso non c'è o non funziona: speedball non parte."; return 1; }
 }
 
 coperchio_chiuso() {
@@ -227,7 +233,13 @@ mostra() {
         done
         if [ "$n" = 0 ] && [ "$a" = 0 ] && [ "$b" = 0 ]; then riga="Gira $lf: non dorme, neanche col coperchio chiuso."
         else riga="Claude $frase: non dorme, neanche col coperchio chiuso."; fi
-      elif bender_attivo && in_attesa; then
+        # Il lavoro c'è, ma il blocco del sonno non è passato: dirlo, non promettere.
+        if ! bender_attivo; then
+          colore=$ROS; riga="${riga%%:*}, ma il Mac NON è protetto: chiuso dorme. Scrivi: wiz speedball"
+        fi
+      elif in_attesa && ! bender_attivo; then
+        colore=$ROS; riga="Il Mac NON è protetto: chiuso dorme. Scrivi: wiz speedball"
+      elif in_attesa; then
         riga="Acceso da poco: per qualche minuto non dorme, finché le sessioni si presentano."
       elif bender_attivo; then
         colore=$ROS; riga="Tocca a te, ma il sonno è ancora spento: il Mac non dorme. Scrivi: wiz sober"
