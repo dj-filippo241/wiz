@@ -67,12 +67,23 @@ coperchio_chiuso() {
   ioreg -r -k AppleClamshellState -d 4 | grep -q '"AppleClamshellState" = Yes'
 }
 
+# Vero se il processo scritto nel file ($1) è ancora quello. macOS riusa i numeri: un processo nato dopo
+# che il file è stato scritto è un altro programma (23/12). Due secondi di margine per gli arrotondamenti.
+vivo() {
+  local p nato
+  read -r p _ < "$1" 2>/dev/null
+  case "$p" in ""|*[!0-9]*) return 1 ;; esac
+  nato=$(LC_ALL=C TZ=UTC0 ps -p "$p" -o lstart= 2>/dev/null) && [ -n "$nato" ] || return 1
+  nato=$(LC_ALL=C TZ=UTC0 date -j -f '%a %b %d %T %Y' "$(echo $nato)" +%s 2>/dev/null) || return 0
+  [ "$nato" -le $(( $(stat -f %m "$1" 2>/dev/null || echo 0) + 2 )) ]
+}
+
 # Conta le sessioni di Claude che stanno lavorando; toglie quelle il cui processo non c'è più.
 sessioni_al_lavoro() {
   local f n=0
   for f in "$SESSIONI"/*; do
     [ -f "$f" ] || continue
-    if ps -p "$(cat "$f")" >/dev/null 2>&1; then n=$((n + 1)); else rm -f "$f"; fi
+    if vivo "$f"; then n=$((n + 1)); else rm -f "$f"; fi
   done
   echo "$n"
 }
@@ -84,7 +95,7 @@ shell_in_background() {
   for f in "$CLAUDE_PID"/*; do
     [ -f "$f" ] || continue
     p=$(cat "$f")
-    if ! ps -p "$p" >/dev/null 2>&1; then rm -f "$f"; continue; fi
+    if ! vivo "$f"; then rm -f "$f"; continue; fi
     [ -f "$SESSIONI/$(basename "$f")" ] && continue
     # Trovato all'accensione, poi la sessione si è presentata: vale il file della sessione.
     case "$f" in */avvio.*) grep -qx "$p" $(ls -d "$CLAUDE_PID"/* | grep -v '/avvio\.') /dev/null && continue ;; esac
@@ -99,7 +110,7 @@ agenti_al_lavoro() {
   local f n=0
   for f in "$AGENTI"/*; do
     [ -f "$f" ] || continue
-    if ps -p "$(cat "$f")" >/dev/null 2>&1; then n=$((n + 1)); else rm -f "$f"; fi
+    if vivo "$f"; then n=$((n + 1)); else rm -f "$f"; fi
   done
   echo "$n"
 }
@@ -107,11 +118,10 @@ agenti_al_lavoro() {
 # I lavori lunghi fuori da Claude (wiz tieni): un file <nome>.<pid> con "pid caffeinate".
 # Stampa i nomi dei lavori vivi, uno per riga; toglie quelli il cui processo non c'è più.
 lavori_vivi() {
-  local f p
+  local f
   for f in "$LAVORI"/*; do
     [ -f "$f" ] || continue
-    read -r p _ < "$f"
-    if [ -n "$p" ] && ps -p "$p" >/dev/null 2>&1; then basename "${f%.*}"; else rm -f "$f"; fi
+    if vivo "$f"; then basename "${f%.*}"; else rm -f "$f"; fi
   done
 }
 
@@ -164,11 +174,9 @@ riallinea() {
 }
 
 # Come riallinea, e a lavoro finito col coperchio chiuso manda il Mac a dormire.
-# Solo se il blocco c'era: senza blocco il Mac chiuso dorme già da solo.
 applica_speedball() {
-  local prima=0; bender_attivo && prima=1
   riallinea
-  [ "$prima" = 1 ] && ! bender_attivo && coperchio_chiuso && pmset sleepnow >/dev/null
+  sveglio_serve || { coperchio_chiuso && pmset sleepnow >/dev/null; }
 }
 
 # La guardia controlla ogni 30 secondi che le sessioni al lavoro esistano ancora:
@@ -308,7 +316,8 @@ case "${1:-}" in
     case "$1" in
       _lavora)
         # A ogni passo basta il file: pmset si tocca solo quando lo stato cambia.
-        [ -f "$SESSIONI/$2" ] && bender_attivo && exit 0
+        # Il numero deve essere il mio: una sessione ripresa dopo un riavvio ha un processo nuovo.
+        [ "$(cat "$SESSIONI/$2" 2>/dev/null)" = "$PPID" ] && vivo "$SESSIONI/$2" && bender_attivo && exit 0
         echo "$PPID" > "$SESSIONI/$2"
         echo "$PPID" > "$CLAUDE_PID/$2" ;;
       _tocca)
@@ -334,7 +343,7 @@ case "${1:-}" in
     case "$pid" in ""|*[!0-9]*) echo "Il pid deve essere un numero."; exit 1 ;; esac
     ps -p "$pid" >/dev/null 2>&1 || { echo "Il processo $pid non c'è."; exit 1; }
     f="$LAVORI/$nome.$pid"
-    if [ ! -f "$f" ]; then
+    if [ ! -f "$f" ] || ! vivo "$f"; then
       nohup caffeinate -i -w "$pid" </dev/null >/dev/null 2>&1 &
       echo "$pid $!" > "$f"; disown
     fi

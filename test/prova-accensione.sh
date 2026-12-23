@@ -8,7 +8,7 @@ nuova 1 Yes
 verifica "resta sveglio" '[ "$(sonno)" = 1 ]'
 verifica "nessun sleepnow" '! grep -q sleepnow $T/registro'
 verifica "wiz dice che è acceso da poco" '"$WIZ" | grep -q "Acceso da poco"'
-for i in 1 2 3 4 5 6 7 8 9 10; do [ "$(sonno)" = 0 ] && break; sleep 1; done
+for i in 1 2 3 4 5 6 7 8 9 10; do grep -q sleepnow $T/registro && break; sleep 1; done
 verifica "finita l'attesa senza lavori: dorme" '[ "$(sonno)" = 0 ] && grep -q sleepnow $T/registro'
 
 echo "== 2. un comando di Claude già in corso all'accensione"
@@ -21,8 +21,8 @@ bash $T/claude-finto.sh & C=$!
 echo "$C bash -c shell-snapshots/snapshot" > $T/processi
 "$WIZ" speedball >/dev/null; sleep 6
 verifica "passata l'attesa resta sveglio" '[ "$(sonno)" = 1 ] && ! grep -q sleepnow $T/registro'
-wait $C; for i in 1 2 3 4 5; do [ "$(sonno)" = 0 ] && break; sleep 1; done
-verifica "finito il comando dorme" '[ "$(sonno)" = 0 ]'
+wait $C; for i in 1 2 3 4 5; do grep -q sleepnow $T/registro && break; sleep 1; done
+verifica "finito il comando dorme" '[ "$(sonno)" = 0 ] && grep -q sleepnow $T/registro'
 
 echo "== 3. riavvio in speedball: disablesleep rimasto a 1, processi morti"
 for comando in "" _avvio; do

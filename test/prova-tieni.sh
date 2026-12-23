@@ -62,6 +62,7 @@ verifica "riga di speedball" '$WIZ | grep -q "Gira dopo_cerca: non dorme"'
 wait $S
 # la guardia controlla ogni 30 s: aspetto che si accorga della fine
 for i in $(seq 1 40); do [ "$(cat $T/disablesleep)" = 0 ] && break; sleep 1; done
+sleep 1  # sleepnow arriva un attimo dopo disablesleep 0
 verifica "a lavoro finito disablesleep 0" '[ "$(cat $T/disablesleep)" = 0 ]'
 verifica "a lavoro finito e chiuso: sleepnow" 'grep -q sleepnow $T/registro'
 cat $T/registro
