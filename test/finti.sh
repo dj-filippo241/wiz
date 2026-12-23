@@ -47,4 +47,5 @@ ferma_guardia() { # solo la guardia di questa prova
   local p; p=$(cat "$W/guardia.pid" 2>/dev/null); rm -f "$W/modo"
   [ -n "$p" ] && /bin/ps -p "$p" -o command= | grep -q "$WIZ _guardia" && kill "$p"
 }
-esito() { ferma_guardia; echo "== esito: $ok OK, $ko NO"; rm -rf "$T"; [ "$ko" = 0 ]; }
+# I comandi finti restano sul disco: una guardia ancora viva non deve trovare quelli veri nel PATH.
+esito() { ferma_guardia; echo "== esito: $ok OK, $ko NO"; rm -rf "$HOME"; [ "$ko" = 0 ]; }

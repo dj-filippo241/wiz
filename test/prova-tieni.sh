@@ -74,4 +74,5 @@ $WIZ sober >/dev/null
 verifica "lavoro resta dopo sober" '[ -f $HOME/.local/state/wiz/lavori/ricerca.$S ]'
 wait $S
 echo "== esito: $ok OK, $ko NO"
-pkill -f "$T" 2>/dev/null; rm -rf "$T"; [ "$ko" = 0 ]
+# I comandi finti restano sul disco: una guardia ancora viva non deve trovare quelli veri nel PATH.
+pkill -f "$T" 2>/dev/null; rm -rf "$HOME"; [ "$ko" = 0 ]
