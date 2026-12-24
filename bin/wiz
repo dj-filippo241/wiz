@@ -89,7 +89,22 @@ sessioni_al_lavoro() {
 }
 
 # Conta le shell che Claude tiene aperte fra un turno e l'altro (i comandi in background).
-# Claude lancia ogni comando con una shell che carica il suo shell-snapshot.
+# Claude lancia ogni comando con una shell che carica il suo shell-snapshot. Un comando con «exec» perde quel
+# nome (24/12, #660), ma tiene il suo gruppo di processi: i servizi di Claude stanno nel gruppo di Claude.
+# Non contano la spia di git di Claude («exec 3<&0…») e wiz stesso, chiamato dal mod.
+comandi_di() {
+  local c gruppo cmd
+  for c in $(pgrep -P "$1"); do
+    [ "$c" = "$$" ] && continue
+    read -r gruppo cmd <<< "$(ps -p "$c" -o pgid=,command= 2>/dev/null)"
+    case "$cmd" in
+      *shell-snapshots/snapshot*) echo "$c" ;;
+      ""|"/bin/sh -c exec 3<&0;"*|*"/bin/wiz _"*) ;;
+      *) [ "$gruppo" = "$c" ] && echo "$c" ;;
+    esac
+  done
+}
+
 shell_in_background() {
   local f p n=0
   for f in "$CLAUDE_PID"/*; do
@@ -99,7 +114,7 @@ shell_in_background() {
     [ -f "$SESSIONI/$(basename "$f")" ] && continue
     # Trovato all'accensione, poi la sessione si è presentata: vale il file della sessione.
     case "$f" in */avvio.*) grep -qx "$p" $(ls -d "$CLAUDE_PID"/* | grep -v '/avvio\.') /dev/null && continue ;; esac
-    n=$(( n + $(pgrep -P "$p" -f 'shell-snapshots/snapshot' | wc -l) ))
+    n=$(( n + $(comandi_di "$p" | wc -l) ))
   done
   echo "$n"
 }
@@ -152,7 +167,9 @@ inizia_attesa() {
   local p
   echo $(( $(date +%s) + ATTESA )) > "$ATTESAFILE"
   # Il genitore di una shell con lo shell-snapshot è un processo di Claude (vedi shell_in_background).
-  ps -axo ppid=,command= | awk '/shell-snapshots\/snapshot/ && !/awk/ && $1 > 1 {print $1}' | sort -u | while read -r p; do
+  # Un comando con «exec» non si riconosce dal nome: si segnano anche tutti i processi «claude».
+  { ps -axo ppid=,command= | awk '/shell-snapshots\/snapshot/ && !/awk/ && $1 > 1 {print $1}'
+    ps -axo pid=,command= | awk '$2 ~ /(^|\/)claude$/ {print $1}'; } | sort -u | while read -r p; do
     echo "$p" > "$CLAUDE_PID/avvio.$p"
   done
 }
